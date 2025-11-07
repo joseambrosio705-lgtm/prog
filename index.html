@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notas Sencillas</title>
+    <!-- bootstrap para el diseño -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+            padding: 20px;
+        }
+        .note-card {
+            border-left: 4px solid #0d6efd;
+            margin-bottom: 15px;
+        }
+        .empty-message {
+            text-align: center;
+            color: #6c757d;
+            padding: 40px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="text-center mb-4"> Mis Notas</h1>
+        
+        <!-- crear notas -->
+        <!-- Uso Bootstrap para que se vea bien -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <h5 class="card-title">Nueva Nota</h5>
+                <form id="note-form">
+                    <div class="mb-3">
+                        <input type="text" id="title" class="form-control" placeholder="Título de la nota" required>
+                    </div>
+                    <div class="mb-3">
+                        <textarea id="content" class="form-control" rows="3" placeholder="Contenido de la nota" required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Guardar Nota</button>
+                </form>
+            </div>
+        </div>
+
+        <hr>
+
+        <!-- aca se mostraran las notas guardadas -->
+        <div id="notes-container">
+            <!--las notas aparecen aca -->
+        </div>
+
+        <!-- boton para borrar todo (solo si hay notas) -->
+        <div class="text-center mt-4">
+            <button id="clear-all" class="btn btn-danger" style="display: none;">
+                🗑️ Eliminar Todas las Notas
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Variables principales de la aplicación
+        let notes = []; // array para las notas en memoria
+        let isEditing = false; // para saber si estamos editando
+        let editIndex = -1; // indice
+
+        // Elementos del DOM 
+        const noteForm = document.getElementById('note-form');
+        const titleInput = document.getElementById('title');
+        const contentInput = document.getElementById('content');
+        const notesContainer = document.getElementById('notes-container');
+        const clearAllButton = document.getElementById('clear-all');
+
+        // cuando la página carga, leemos las notas del localStorage
+        document.addEventListener('DOMContentLoaded', function() {
+            loadNotesFromStorage();
+            renderNotes();
+            
+            // Conf el evento del formulario
+            noteForm.addEventListener('submit', handleFormSubmit);
+            
+            // Conf del boton borrar todo
+            clearAllButton.addEventListener('click', clearAllNotes);
+        });
+
+        // Cargar notas desde localStorage
+        function loadNotesFromStorage() {
+            const storedNotes = localStorage.getItem('notes');
+            
+            // localStorage.getItem() devuelve null si no existe el item
+            if (storedNotes) {
+                // JSON.parse convierte el string JSON a un array de Java
+                notes = JSON.parse(storedNotes);
+            }
+        }
+
+        // Guardar notas en localStorage
+        function saveNotesToStorage() {
+            // JSON.stringify convierte el array de notas a string JSON
+            localStorage.setItem('notes', JSON.stringify(notes));
+        }
+
+        // Manejar el envio del formulario (crear o editar nota)
+        function handleFormSubmit(event) {
+            event.preventDefault(); // Evita que la pagina se recargue
+            
+            const title = titleInput.value.trim();
+            const content = contentInput.value.trim();
+            
+            // Validacion 
+            if (!title || !content) {
+                alert('Por favor, completa tanto el título como el contenido.');
+                return;
+            }
+            
+            if (isEditing) {
+                // Si se edita, actualizamos la nota existente
+                notes[editIndex] = { titulo: title, texto: content };
+                isEditing = false;
+                editIndex = -1;
+            } else {
+                // Si no estamos editando, creamos una nueva nota
+                notes.push({
+                    titulo: title,
+                    texto: content
+                });
+            }
+            
+            // Guardamos en localStorage y actualizamos la vista
+            saveNotesToStorage();
+            renderNotes();
+            resetForm();
+        }
+
+        // Mostrar las notas en la pagina
+        function renderNotes() {
+            notesContainer.innerHTML = '';
+            
+            // Si no hay notas, mostramos un mensaje
+            if (notes.length === 0) {
+                notesContainer.innerHTML = `
+                    <div class="empty-message">
+                        <h4>No hay notas aún</h4>
+                        <p>¡Crea tu primera nota usando el formulario de arriba!</p>
+                    </div>
+                `;
+                clearAllButton.style.display = 'none';
+                return;
+            }
+            
+            // Mostrar el boton de borrar todo solo si hay notas
+            clearAllButton.style.display = 'block';
+            
+            // NOTA: Crear una tarjeta por cada nota
+            notes.forEach((note, index) => {
+                const noteElement = document.createElement('div');
+                noteElement.className = 'card note-card';
+                noteElement.innerHTML = `
+                    <div class="card-body">
+                        <h5 class="card-title">${note.titulo}</h5>
+                        <p class="card-text">${note.texto}</p>
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-outline-primary edit-btn" data-index="${index}">
+                                Editar
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger delete-btn" data-index="${index}">
+                                Eliminar
+                            </button>
+                        </div>
+                    </div>
+                `;
+                notesContainer.appendChild(noteElement);
+            });
+            
+            // Agregar eventos a los botones de editar y eliminar
+            document.querySelectorAll('.edit-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const index = parseInt(this.getAttribute('data-index'));
+                    editNote(index);
+                });
+            });
+            
+            document.querySelectorAll('.delete-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const index = parseInt(this.getAttribute('data-index'));
+                    deleteNote(index);
+                });
+            });
+        }
+
+        // Editar una nota existente
+        function editNote(index) {
+            const note = notes[index];
+            
+            // Llenamos el formulario con los datos de la nota
+            titleInput.value = note.titulo;
+            contentInput.value = note.texto;
+            
+            // Cambiamos a modo edicion
+            isEditing = true;
+            editIndex = index;
+            
+            // Cambiamos el texto del boton
+            document.querySelector('button[type="submit"]').textContent = 'Actualizar Nota';
+            
+            // Scroll al formulario
+            noteForm.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // Eliminar una nota especifica
+        function deleteNote(index) {
+            if (confirm('¿Estás seguro de que quieres eliminar esta nota?')) {
+                // Eliminamos la nota del array
+                notes.splice(index, 1);
+                
+                // Guardamos y actualizamos
+                saveNotesToStorage();
+                renderNotes();
+                
+                // Si estabamos editando la nota eliminada, reseteamos el formulario
+                if (isEditing && editIndex === index) {
+                    resetForm();
+                }
+            }
+        }
+
+        // Eliminar todas las notas
+        function clearAllNotes() {
+            if (notes.length === 0) return;
+            
+            if (confirm('¿Estás seguro de que quieres eliminar TODAS las notas?')) {
+                // Vaciamos el array
+                notes = [];
+                
+                // Eliminamos del localStorage
+                localStorage.removeItem('notes');
+                
+                // Actualizamos la vista
+                renderNotes();
+                resetForm();
+            }
+        }
+
+        // Limpiar el formulario
+        function resetForm() {
+            noteForm.reset();
+            isEditing = false;
+            editIndex = -1;
+            document.querySelector('button[type="submit"]').textContent = 'Guardar Nota';
+        }
+    </script>
+</body>
+</html>
